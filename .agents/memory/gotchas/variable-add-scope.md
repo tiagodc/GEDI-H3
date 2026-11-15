@@ -31,3 +31,11 @@ updated: 2026-11-12T14:04:54-05:00
 SOC download log).
 Real data (4 V003 granules, 3 L4A vars added): identical to main and to a fresh build; about half the wall time and
 about a sixth of the peak scratch of main; SIGKILL at fan-out, merge and metadata merge resumes identical.
+
+## Scale notes (2026-11 production variable add, 3 L4A columns)
+- Stage 1 (granule fan) was filesystem-bound: most worker threads waited on the shared parallel filesystem, some on file creation in
+  shared fragment directories; rate swung 1-11 granules/s. Adding workers would not help.
+- `_base_shots` (`gh3builder.py`, `lru_cache(maxsize=256)`) docstring says "few hundred MB"; on a large DB it is
+  ~2.4 GB per worker (256 x mean base-file shot array). Worker RSS plateaued at ~4-5 GB.
+- Stage 2 rewrites every year file; CPU-bound; merge time follows rows, and files go in cell order (dense northern
+  cells first), so file-count ETAs overstate the remaining time early on.
