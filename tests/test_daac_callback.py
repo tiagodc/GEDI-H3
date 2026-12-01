@@ -435,10 +435,16 @@ def test_search_uses_hits_carried_by_results(monkeypatch):
 
 def test_search_with_carried_hits_still_detects_truncation(monkeypatch):
     """Carried hits keep the strict fast-path gate: a short listing still falls
-    back to the direct CMR walk."""
+    back to the direct CMR walk, and only the retry loop re-counts."""
     from gedih3 import daac
 
-    monkeypatch.setattr(daac, "_cmr_hits", lambda search_params: 100)
+    count_calls = {"n": 0}
+
+    def counted_hits(search_params):
+        count_calls["n"] += 1
+        return 100
+
+    monkeypatch.setattr(daac, "_cmr_hits", counted_hits)
     monkeypatch.setattr(daac.earthaccess, "search_data",
                         lambda **kwargs: _ResultsWithHits([object()] * 80, hits=100))
     monkeypatch.setattr(daac, "_paginated_granules", lambda search_params: [object()] * 100)
@@ -446,3 +452,26 @@ def test_search_with_carried_hits_still_detects_truncation(monkeypatch):
     acc = daac.GEDIAccessor.__new__(daac.GEDIAccessor)
     acc.product_files = {}
     assert len(acc.search_data("L2A", version=2)) == 100
+    assert count_calls["n"] == 1  # the fallback's re-count only; the fast path used the carried hits
+
+
+@pytest.mark.parametrize("results", [_ResultsWithHits([object()] * 50, hits=None), [object()] * 50],
+                         ids=["results-hits-None", "plain-list"])
+def test_search_counts_when_results_carry_no_hits(monkeypatch, results):
+    """Results without a CMR-Hits count (earthaccess<1.0 lists, or 1.0 results
+    whose hits is unknown) fall back to one _cmr_hits request."""
+    from gedih3 import daac
+
+    count_calls = {"n": 0}
+
+    def counted_hits(search_params):
+        count_calls["n"] += 1
+        return 50
+
+    monkeypatch.setattr(daac, "_cmr_hits", counted_hits)
+    monkeypatch.setattr(daac.earthaccess, "search_data", lambda **kwargs: results)
+
+    acc = daac.GEDIAccessor.__new__(daac.GEDIAccessor)
+    acc.product_files = {}
+    assert len(acc.search_data("L2A", version=2)) == 50
+    assert count_calls["n"] == 1
