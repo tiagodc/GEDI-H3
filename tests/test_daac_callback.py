@@ -324,3 +324,125 @@ def test_search_data_complete_listing_passes(monkeypatch):
     acc.product_files = {}
     granules = acc.search_data("L2A", version=2)
     assert len(granules) == 50
+
+
+# ---------------------------------------------------------------------------
+# earthaccess 1.0 compatibility. These drive the real CMR query objects with
+# only the HTTP layer faked, so a renamed/removed earthaccess query class fails
+# here instead of hiding behind a monkeypatched _cmr_hits/_paginated_granules.
+# ---------------------------------------------------------------------------
+
+_SEARCH_PARAMS = {"short_name": "GEDI02_A", "version": "002"}
+
+
+class _FakeCMRResponse:
+    def __init__(self, headers=None, items=None):
+        self.headers = headers or {}
+        self._items = items or []
+
+    def raise_for_status(self):
+        pass
+
+    def json(self):
+        return {"items": self._items}
+
+
+def _cmr_item(i):
+    url = f"https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/GEDI02_A.002/g{i}/g{i}.h5"
+    return {
+        "meta": {"concept-id": f"G{i}-LPCLOUD", "provider-id": "LPCLOUD"},
+        "umm": {"RelatedUrls": [{"URL": url, "Type": "GET DATA"}]},
+    }
+
+
+@pytest.fixture
+def unauthenticated_cmr(monkeypatch):
+    """Anonymous earthaccess auth, so the query uses a plain requests.Session."""
+    from types import SimpleNamespace
+
+    from gedih3 import daac
+
+    monkeypatch.setattr(daac.earthaccess, "__auth__", SimpleNamespace(authenticated=False), raising=False)
+    return daac
+
+
+def test_cmr_hits_builds_a_real_query(unauthenticated_cmr, monkeypatch):
+    """earthaccess 1.0 renamed DataGranules to DataGranulesQuery; _cmr_hits must
+    work on both (it raised AttributeError on 1.0, failing every search)."""
+    import requests
+
+    daac = unauthenticated_cmr
+    seen = {}
+
+    def fake_get(self, url, headers=None, params=None, **kwargs):
+        seen["url"], seen["params"] = url, params
+        return _FakeCMRResponse(headers={"CMR-Hits": "42"})
+
+    monkeypatch.setattr(requests.Session, "get", fake_get)
+    assert daac._cmr_hits(_SEARCH_PARAMS) == 42
+    assert "short_name=GEDI02_A" in seen["url"]
+    assert seen["params"] == {"page_size": 0}
+
+
+def test_paginated_granules_walks_cursor_with_real_query(unauthenticated_cmr, monkeypatch):
+    """The direct CMR walk follows the search-after cursor and returns real
+    DataGranule objects, on every supported earthaccess version."""
+    import requests
+
+    daac = unauthenticated_cmr
+    pages = [
+        _FakeCMRResponse(headers={"cmr-search-after": "c1"}, items=[_cmr_item(0), _cmr_item(1)]),
+        _FakeCMRResponse(headers={"cmr-search-after": "c2"}, items=[_cmr_item(2)]),  # short page: not the end
+        _FakeCMRResponse(headers={}, items=[]),
+    ]
+    cursors = []
+
+    def fake_get(self, url, headers=None, params=None, **kwargs):
+        cursors.append((headers or {}).get("cmr-search-after"))
+        return pages[len(cursors) - 1]
+
+    monkeypatch.setattr(requests.Session, "get", fake_get)
+    granules = daac._paginated_granules(_SEARCH_PARAMS)
+    assert [g["meta"]["concept-id"] for g in granules] == ["G0-LPCLOUD", "G1-LPCLOUD", "G2-LPCLOUD"]
+    assert all(g.data_links()[0].endswith(".h5") for g in granules)
+    assert cursors == [None, "c1", "c2"]
+
+
+class _ResultsWithHits(list):
+    """Stands in for earthaccess>=1.0 GranuleResults, which carries CMR-Hits."""
+
+    def __init__(self, items, hits):
+        super().__init__(items)
+        self.hits = hits
+
+
+def test_search_uses_hits_carried_by_results(monkeypatch):
+    """earthaccess>=1.0 results carry CMR-Hits from the same query, so a complete
+    listing needs no second CMR request."""
+    from gedih3 import daac
+
+    def no_extra_request(search_params):
+        raise AssertionError("_cmr_hits called although the results carry hits")
+
+    monkeypatch.setattr(daac, "_cmr_hits", no_extra_request)
+    monkeypatch.setattr(daac.earthaccess, "search_data",
+                        lambda **kwargs: _ResultsWithHits([object()] * 50, hits=50))
+
+    acc = daac.GEDIAccessor.__new__(daac.GEDIAccessor)
+    acc.product_files = {}
+    assert len(acc.search_data("L2A", version=2)) == 50
+
+
+def test_search_with_carried_hits_still_detects_truncation(monkeypatch):
+    """Carried hits keep the strict fast-path gate: a short listing still falls
+    back to the direct CMR walk."""
+    from gedih3 import daac
+
+    monkeypatch.setattr(daac, "_cmr_hits", lambda search_params: 100)
+    monkeypatch.setattr(daac.earthaccess, "search_data",
+                        lambda **kwargs: _ResultsWithHits([object()] * 80, hits=100))
+    monkeypatch.setattr(daac, "_paginated_granules", lambda search_params: [object()] * 100)
+
+    acc = daac.GEDIAccessor.__new__(daac.GEDIAccessor)
+    acc.product_files = {}
+    assert len(acc.search_data("L2A", version=2)) == 100

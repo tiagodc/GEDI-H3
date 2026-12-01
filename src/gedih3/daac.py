@@ -189,6 +189,18 @@ def gedi_latest_version(product: str) -> str:
     return versions[-1]['version']
 
 
+def _granule_query(search_params: dict):
+    """CMR granule query built the way ``earthaccess.search_data`` builds its own.
+
+    earthaccess 1.0 renamed ``DataGranules`` to ``DataGranulesQuery`` and dropped
+    the old name; resolve whichever this install provides.
+    """
+    query_cls = getattr(earthaccess, 'DataGranulesQuery', None) or earthaccess.DataGranules
+    auth = earthaccess.__auth__
+    query = query_cls(auth) if auth.authenticated else query_cls()
+    return query.parameters(**search_params)
+
+
 def _cmr_hits(search_params: dict) -> int:
     """Authoritative CMR-Hits count for a query — one lightweight header request.
 
@@ -197,9 +209,7 @@ def _cmr_hits(search_params: dict) -> int:
     temporal filters). Isolated as a module-level seam so callers can reconcile
     against it and tests can monkeypatch it offline.
     """
-    auth = earthaccess.__auth__
-    query = earthaccess.DataGranules(auth) if auth.authenticated else earthaccess.DataGranules()
-    return query.parameters(**search_params).hits()
+    return _granule_query(search_params).hits()
 
 
 def _paginated_granules(search_params: dict) -> List[Any]:
@@ -213,6 +223,8 @@ def _paginated_granules(search_params: dict) -> List[Any]:
     75,985 of 96,888 L1B granules). This walk instead continues while CMR keeps
     handing back a cursor — the only correct stop condition — and returns real
     earthaccess ``DataGranule`` objects so the download path is unchanged.
+    earthaccess 0.19 fixed that stop condition; the walk stays as the recovery
+    path for older installs and for any future truncation the gate detects.
 
     Mirrors ``_cmr_hits`` auth/query construction, so the spatial/temporal/
     short_name/doi filters baked into ``search_params`` are inherited verbatim.
@@ -221,9 +233,7 @@ def _paginated_granules(search_params: dict) -> List[Any]:
     # this one function so the rest of gedih3 stays on the public API.
     from earthaccess.results import DataGranule
 
-    auth = earthaccess.__auth__
-    query = earthaccess.DataGranules(auth) if auth.authenticated else earthaccess.DataGranules()
-    query = query.parameters(**search_params)
+    query = _granule_query(search_params)
     url = query._build_url()
     headers = dict(query.headers or {})
     raw: List[Any] = []
@@ -271,8 +281,12 @@ def _search_verified(search_params: dict, label: str) -> List[Any]:
 
     An empty-but-legitimate result (``hits == 0``) reads as complete.
     """
-    expected = _cmr_hits(search_params)
     granules = earthaccess.search_data(**search_params)
+    # earthaccess>=1.0 results carry CMR-Hits from the query that produced them,
+    # which saves a second CMR request; older versions return a plain list.
+    expected = getattr(granules, 'hits', None)
+    if expected is None:
+        expected = _cmr_hits(search_params)
     if len(granules) >= expected:              # fast path: strict; hits == 0 -> complete
         return granules
 
