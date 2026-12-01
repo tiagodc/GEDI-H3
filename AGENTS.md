@@ -110,7 +110,7 @@ Every change is weighed against these four. They are why the code looks the way 
 | Entry points | `pyproject.toml [project.scripts]` — the source of truth |
 | H3 / EGI resolution tables | `gh3_list_resolutions`, `docs/concepts/{h3,egi}-indexing.md` |
 | Config env vars | `docs/getting-started/configuration.md` |
-| Bumping a version / cutting a release | the `bump-version` then `ship` skills |
+| Bumping a version / cutting a release | the `bump-version` then `release` skills |
 | Diagnosing a red CI run | the `monitor-ci` skill |
 
 Rules under `.claude/rules/` carry `paths:` globs and enter context only when you open a

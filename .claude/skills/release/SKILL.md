@@ -1,12 +1,12 @@
 ---
-name: ship
+name: release
 description: Release the currently bumped gedih3 version — verify the bump is complete and CI is green, tag and push to trigger the PyPI publish, then monitor and finalize the conda-forge feedstock cycle (autotick PR review, entry-point parity fixes, merge) via a background subagent. The deliberate, irreversible half of a release; /bump-version must have run first.
 disable-model-invocation: true
 argument-hint: ""
 allowed-tools: Read, Edit, Write, Bash, Grep, Glob, Agent
 ---
 
-# Ship
+# Release
 
 Release the version currently recorded in `pyproject.toml`. Invoking this
 skill IS the consent to publish — no further confirmation is asked — but every
@@ -66,7 +66,7 @@ gh run list --repo tiagodc/GEDI-H3 --commit "$SHA" \
 
 Anything other than `[]` (or CI never finishing within the cap) → **STOP, do
 not tag.** Report which workflow failed; the bump commit stays pushed but
-unshipped, and a fixed re-run of /ship resumes from S0.
+unshipped, and a fixed re-run of /release resumes from S0.
 
 ## S2: Tag and push — the irreversible line
 
@@ -139,7 +139,7 @@ every CLI tool.
 ## Failure posture
 
 Every stop in this skill leaves a recoverable state and says so explicitly:
-un-tagged (fix CI, re-run /ship), tagged-but-unpublished (follow-up micro),
-published-but-conda-pending (re-run /ship → resumes at S4). Nothing in S4 is
+un-tagged (fix CI, re-run /release), tagged-but-unpublished (follow-up micro),
+published-but-conda-pending (re-run /release → resumes at S4). Nothing in S4 is
 irreversible until the feedstock merge, and that merge is gated on green
 feedstock CI plus a verified hash.

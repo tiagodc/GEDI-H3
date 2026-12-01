@@ -21,7 +21,7 @@ Invariants, architecture and design priorities live in `AGENTS.md`; this memory 
 - editing AGENTS.md or `.claude/**` → `tests/test_agent_docs.py` (no counts, no machine paths, size caps)
 - opening / landing a PR → [[procedures/landing-prs-on-main]]
 - CI checks → `.github/workflows/`, monitor-ci skill; review bot → [[gotchas/claude-review-check-noop]]
-- release → bump-version then ship skills in `.claude/skills/`, `CHANGELOG.md`
+- release → bump-version then release skills in `.claude/skills/`, `CHANGELOG.md`
 - user docs → `docs/` (Sphinx, `docs/conf.py`), `README.md`
 
 ## Memory

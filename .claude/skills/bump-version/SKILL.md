@@ -1,6 +1,6 @@
 ---
 name: bump-version
-description: Bump the gedih3 package version (major, minor, or micro) — update every hardcoded version location, write the CHANGELOG entry, and commit. Versioning only, by design; nothing is pushed, tagged, or published. Use /ship afterwards to release.
+description: Bump the gedih3 package version (major, minor, or micro) — update every hardcoded version location, write the CHANGELOG entry, and commit. Versioning only, by design; nothing is pushed, tagged, or published. Use /release afterwards to release.
 disable-model-invocation: true
 argument-hint: "major | minor | micro"
 allowed-tools: Read, Edit, Write, Bash, Grep, Glob
@@ -16,7 +16,7 @@ This skill performs exactly one state change: every version touch point in the
 repo is updated consistently and committed. It never pushes, never tags, never
 publishes, and never talks to PyPI or conda-forge. The irreversible half of a
 release — CI gating, tagging, the PyPI publish, and the conda-forge feedstock
-cycle — lives in **/ship**, which independently re-verifies everything this
+cycle — lives in **/release**, which independently re-verifies everything this
 skill did before acting. Keeping the two apart means a bump can sit unreleased
 on a branch or on main for as long as review takes, and shipping is always a
 deliberate second decision.
@@ -86,7 +86,7 @@ Read each file first, then Edit only the version/date strings shown:
 6. **`recipe/meta.yaml`** — only if it exists. The in-repo recipe was retired
    after the conda-forge feedstock was created (the feedstock is the source
    of truth; its version/sha256 arrive via the autotick bot and are handled
-   by /ship). If a recipe ever returns to the repo, update its
+   by /release). If a recipe ever returns to the repo, update its
    `{% set version %}` and set `sha256: PENDING_PYPI_UPLOAD` — never compute
    a hash locally: sdists are not byte-reproducible across machines, so the
    only trustworthy digest is the one on PyPI after the real upload.
@@ -137,7 +137,7 @@ Bump commit:      <short hash>
 
 This was versioning only. To release:
   - get the bump commit onto main (merge the PR / push), then
-  - run /ship — it re-verifies the bump, gates on green CI, tags vNEW to
+  - run /release — it re-verifies the bump, gates on green CI, tags vNEW to
     trigger the PyPI publish, and drives the conda-forge feedstock cycle
     to completion under a background monitor.
 ```
