@@ -955,6 +955,18 @@ window.runMermaid = runMermaid;</script>
 
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_granule_query</span><span class="p">(</span><span class="n">search_params</span><span class="p">:</span> <span class="nb">dict</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""CMR granule query built the way ``earthaccess.search_data`` builds its own.</span>
+
+<span class="sd">    earthaccess 1.0 renamed ``DataGranules`` to ``DataGranulesQuery`` and dropped</span>
+<span class="sd">    the old name; resolve whichever this install provides.</span>
+<span class="sd">    """</span>
+    <span class="n">query_cls</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">earthaccess</span><span class="p">,</span> <span class="s1">'DataGranulesQuery'</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">or</span> <span class="n">earthaccess</span><span class="o">.</span><span class="n">DataGranules</span>
+    <span class="n">auth</span> <span class="o">=</span> <span class="n">earthaccess</span><span class="o">.</span><span class="n">__auth__</span>
+    <span class="n">query</span> <span class="o">=</span> <span class="n">query_cls</span><span class="p">(</span><span class="n">auth</span><span class="p">)</span> <span class="k">if</span> <span class="n">auth</span><span class="o">.</span><span class="n">authenticated</span> <span class="k">else</span> <span class="n">query_cls</span><span class="p">()</span>
+    <span class="k">return</span> <span class="n">query</span><span class="o">.</span><span class="n">parameters</span><span class="p">(</span><span class="o">**</span><span class="n">search_params</span><span class="p">)</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_cmr_hits</span><span class="p">(</span><span class="n">search_params</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Authoritative CMR-Hits count for a query — one lightweight header request.</span>
 
@@ -963,9 +975,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    temporal filters). Isolated as a module-level seam so callers can reconcile</span>
 <span class="sd">    against it and tests can monkeypatch it offline.</span>
 <span class="sd">    """</span>
-    <span class="n">auth</span> <span class="o">=</span> <span class="n">earthaccess</span><span class="o">.</span><span class="n">__auth__</span>
-    <span class="n">query</span> <span class="o">=</span> <span class="n">earthaccess</span><span class="o">.</span><span class="n">DataGranules</span><span class="p">(</span><span class="n">auth</span><span class="p">)</span> <span class="k">if</span> <span class="n">auth</span><span class="o">.</span><span class="n">authenticated</span> <span class="k">else</span> <span class="n">earthaccess</span><span class="o">.</span><span class="n">DataGranules</span><span class="p">()</span>
-    <span class="k">return</span> <span class="n">query</span><span class="o">.</span><span class="n">parameters</span><span class="p">(</span><span class="o">**</span><span class="n">search_params</span><span class="p">)</span><span class="o">.</span><span class="n">hits</span><span class="p">()</span>
+    <span class="k">return</span> <span class="n">_granule_query</span><span class="p">(</span><span class="n">search_params</span><span class="p">)</span><span class="o">.</span><span class="n">hits</span><span class="p">()</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_paginated_granules</span><span class="p">(</span><span class="n">search_params</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">List</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
@@ -979,6 +989,8 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    75,985 of 96,888 L1B granules). This walk instead continues while CMR keeps</span>
 <span class="sd">    handing back a cursor — the only correct stop condition — and returns real</span>
 <span class="sd">    earthaccess ``DataGranule`` objects so the download path is unchanged.</span>
+<span class="sd">    earthaccess 0.19 fixed that stop condition; the walk stays as the recovery</span>
+<span class="sd">    path for older installs and for any future truncation the gate detects.</span>
 
 <span class="sd">    Mirrors ``_cmr_hits`` auth/query construction, so the spatial/temporal/</span>
 <span class="sd">    short_name/doi filters baked into ``search_params`` are inherited verbatim.</span>
@@ -987,9 +999,7 @@ window.runMermaid = runMermaid;</script>
     <span class="c1"># this one function so the rest of gedih3 stays on the public API.</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">earthaccess.results</span><span class="w"> </span><span class="kn">import</span> <span class="n">DataGranule</span>
 
-    <span class="n">auth</span> <span class="o">=</span> <span class="n">earthaccess</span><span class="o">.</span><span class="n">__auth__</span>
-    <span class="n">query</span> <span class="o">=</span> <span class="n">earthaccess</span><span class="o">.</span><span class="n">DataGranules</span><span class="p">(</span><span class="n">auth</span><span class="p">)</span> <span class="k">if</span> <span class="n">auth</span><span class="o">.</span><span class="n">authenticated</span> <span class="k">else</span> <span class="n">earthaccess</span><span class="o">.</span><span class="n">DataGranules</span><span class="p">()</span>
-    <span class="n">query</span> <span class="o">=</span> <span class="n">query</span><span class="o">.</span><span class="n">parameters</span><span class="p">(</span><span class="o">**</span><span class="n">search_params</span><span class="p">)</span>
+    <span class="n">query</span> <span class="o">=</span> <span class="n">_granule_query</span><span class="p">(</span><span class="n">search_params</span><span class="p">)</span>
     <span class="n">url</span> <span class="o">=</span> <span class="n">query</span><span class="o">.</span><span class="n">_build_url</span><span class="p">()</span>
     <span class="n">headers</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">query</span><span class="o">.</span><span class="n">headers</span> <span class="ow">or</span> <span class="p">{})</span>
     <span class="n">raw</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
@@ -1037,8 +1047,12 @@ window.runMermaid = runMermaid;</script>
 
 <span class="sd">    An empty-but-legitimate result (``hits == 0``) reads as complete.</span>
 <span class="sd">    """</span>
-    <span class="n">expected</span> <span class="o">=</span> <span class="n">_cmr_hits</span><span class="p">(</span><span class="n">search_params</span><span class="p">)</span>
     <span class="n">granules</span> <span class="o">=</span> <span class="n">earthaccess</span><span class="o">.</span><span class="n">search_data</span><span class="p">(</span><span class="o">**</span><span class="n">search_params</span><span class="p">)</span>
+    <span class="c1"># earthaccess&gt;=1.0 results carry CMR-Hits from the query that produced them,</span>
+    <span class="c1"># which saves a second CMR request; older versions return a plain list.</span>
+    <span class="n">expected</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">granules</span><span class="p">,</span> <span class="s1">'hits'</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">expected</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">expected</span> <span class="o">=</span> <span class="n">_cmr_hits</span><span class="p">(</span><span class="n">search_params</span><span class="p">)</span>
     <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">granules</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="n">expected</span><span class="p">:</span>              <span class="c1"># fast path: strict; hits == 0 -&gt; complete</span>
         <span class="k">return</span> <span class="n">granules</span>
 
