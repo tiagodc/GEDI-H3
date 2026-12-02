@@ -51,21 +51,52 @@ or merge step is missing:
 
 Do not tag unless every CI run on the exact commit concluded `success`:
 
+Gate on the workflows that *must* run, known a priori from
+`.github/workflows/`, never on "whatever runs the API lists". The commit
+filter (`gh run list --commit`, i.e. `?head_sha=`) is served from a lagging
+index: right after a push it has returned one finished run (Lint) while Tests
+was still running, so a "nothing pending" gate passed early. List the branch's
+recent push runs instead and filter by SHA client-side.
+
 ```bash
 SHA=$(git rev-parse HEAD)
-for i in $(seq 1 40); do
-  PENDING=$(gh run list --repo tiagodc/GEDI-H3 --commit "$SHA" \
-    --json status --jq '[.[]|select(.status!="completed")]|length')
-  TOTAL=$(gh run list --repo tiagodc/GEDI-H3 --commit "$SHA" --json databaseId --jq 'length')
-  [ "$PENDING" = "0" ] && [ "$TOTAL" -ge 1 ] && break
-  sleep 30
+# Every workflow triggered by a push to main. A push trigger with paths filters
+# may legitimately skip a commit: if one appears, decide whether it gates.
+EXPECTED=$(python - <<'EOF'
+import glob, json, yaml
+names = []
+for f in sorted(glob.glob('.github/workflows/*.yml')):
+    d = yaml.safe_load(open(f))
+    on = d.get('on', d.get(True))          # PyYAML reads a bare `on:` key as True
+    push = on.get('push') if isinstance(on, dict) else None
+    if isinstance(push, dict) and 'main' in (push.get('branches') or []):
+        if {'paths', 'paths-ignore'} & push.keys():
+            print(f'WARNING: {f} has a paths filter', file=__import__('sys').stderr)
+        names.append(d['name'])
+print(json.dumps(names))
+EOF
+)
+echo "expected: $EXPECTED"
+runs() {  # newest run per workflow name on this exact SHA
+  gh run list --repo tiagodc/GEDI-H3 --branch main --event push --limit 50 \
+    --json name,headSha,status,conclusion,createdAt \
+    --jq "[.[]|select(.headSha==\"$SHA\")]|group_by(.name)|map(max_by(.createdAt))"
+}
+for i in $(seq 1 180); do                   # 3 h cap: the test matrix alone can exceed 1 h
+  R=$(runs) || { sleep 60; continue; }
+  READY=$(jq --argjson exp "$EXPECTED" \
+    '($exp - map(.name) | length) == 0 and all(.status=="completed")' <<<"$R")
+  [ "$READY" = "true" ] && break
+  sleep 60
 done
-gh run list --repo tiagodc/GEDI-H3 --commit "$SHA" \
-  --json name,conclusion --jq '[.[]|select(.conclusion!="success")]'
+jq --argjson exp "$EXPECTED" \
+  '{missing: ($exp - map(.name)), not_success: [.[]|select(.conclusion!="success")|{name,status,conclusion}]}' <<<"$R"
 ```
 
-Anything other than `[]` (or CI never finishing within the cap) → **STOP, do
-not tag.** Report which workflow failed; the bump commit stays pushed but
+Run the loop in the background (Bash `run_in_background`); it outlasts a
+foreground timeout. Proceed only when **both** `missing` and `not_success` are
+`[]` and the loop exited before its cap. Anything else → **STOP, do not tag.**
+Report which workflow is missing or failed; the bump commit stays pushed but
 unshipped, and a fixed re-run of /release resumes from S0.
 
 ## S2: Tag and push — the irreversible line
