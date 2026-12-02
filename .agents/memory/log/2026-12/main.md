@@ -1,3 +1,4 @@
 2026-12-01T14:30:14-05:00 · claude-f7cdbe · renamed project skill ship -> release to stop it clashing with the built-in /ship; refs updated in AGENTS.md, bump-version skill, memory INDEX
 2026-12-01T16:57:37-05:00 · claude-3aaaf1 · earthaccess 1.0.0 (2026-11-24) removed earthaccess.DataGranules (now DataGranulesQuery): daac._cmr_hits/_paginated_granules raise AttributeError, so every GEDIAccessor.search_data fails on fresh installs (no upper pin). Offline tests mock both and stay green. Verified live; fix pending owner approval.
 2026-12-01T17:43:30-05:00 · claude-3aaaf1 · PR #79 (fix/earthaccess-1.0) opened: DataGranulesQuery shim + carried GranuleResults.hits; 3 independent reviews addressed; fast suite green on earthaccess 1.0. Follow-ups listed in the PR (s3 access opt-in for AWS us-west-2, fsspec HTTPS read timeout).
+2026-12-02T14:12:42-05:00 · claude-4769c7 · Merged #79 (earthaccess 1.0) as 72f4957a; bumped to 0.21.6 locally (22a84dbb), not pushed yet.
