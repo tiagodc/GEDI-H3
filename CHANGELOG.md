@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased]
+## [0.21.6] - 2026-12-02
 
 ### Fixed
 - **Granule searches work with earthaccess 1.0.** earthaccess 1.0 renamed its `DataGranules` query class to `DataGranulesQuery` and dropped the old name, so the CMR-Hits check that runs before every search raised `AttributeError`: `gh3_download`, `gh3_build --download`/`--s3` and `gh3_doctor`'s upstream checks all failed on a fresh install. gedih3 now uses whichever name the installed earthaccess has, and still supports earthaccess 0.16 and later. With earthaccess 1.0 the search also reads CMR-Hits from the search results instead of sending a second CMR request. Note that earthaccess 1.0 always opens remote granules over HTTPS: outside AWS nothing changes, but `--s3` runs inside AWS us-west-2, which earthaccess 0.x pointed at direct S3, now stream over HTTPS too.
