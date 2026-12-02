@@ -81,7 +81,7 @@ Package Contents
 ----------------
 
 .. py:data:: __version__
-   :value: '0.21.5'
+   :value: '0.21.6'
 
 
 .. py:data:: __author__
