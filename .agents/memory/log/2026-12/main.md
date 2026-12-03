@@ -3,3 +3,4 @@
 2026-12-01T17:43:30-05:00 · claude-3aaaf1 · PR #79 (fix/earthaccess-1.0) opened: DataGranulesQuery shim + carried GranuleResults.hits; 3 independent reviews addressed; fast suite green on earthaccess 1.0. Follow-ups listed in the PR (s3 access opt-in for AWS us-west-2, fsspec HTTPS read timeout).
 2026-12-02T14:12:42-05:00 · claude-4769c7 · Merged #79 (earthaccess 1.0) as 72f4957a; bumped to 0.21.6 locally (22a84dbb), not pushed yet.
 2026-12-02T16:44:00-05:00 · claude-4769c7 · Released v0.21.6 (tag on e30c44ca; PyPI live). Fixed /release CI gate (dab51b93): head_sha filter lagged and listed only Lint. conda-forge cycle delegated to a background agent.
+2026-12-02T21:47:24-05:00 · claude-4769c7 · 0.21.6 live on conda-forge (feedstock PR #12 merged; hash and entry points verified). Release cycle done.
