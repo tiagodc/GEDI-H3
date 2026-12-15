@@ -54,7 +54,8 @@ dependencies = [
     "fsspec >= 2025.2.0",  # earthaccess >=0.16 requires fsspec/s3fs >=2025.2
     "s3fs >= 2025.2.0",  # fsspec 's3://' backend; floor from earthaccess — S3 ETL mode and remote databases
     "aiohttp >= 3.9.0",  # fsspec 'http(s)://' protocol backend — remote databases
-    "requests >= 2.26.0",
+    "requests >= 2.30.0",  # first release supporting urllib3 2.x
+    "urllib3 >= 2.2.1",  # HTTPResponse.read1 (2.2.0 is excluded by botocore)
     "dask >= 2025.1.0",  # dask-geopandas >=0.5 requires dask >=2025.1
     "dask-geopandas >= 0.5.0",
     "distributed >= 2025.1.0",  # tracks the dask floor

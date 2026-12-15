@@ -14,6 +14,8 @@ so that:
 5. End-to-end against a stalling localhost server, a real read times out
    inside the injected window instead of blocking forever — the actual
    regression that motivated this patch.
+6. A connection that trickles, which never trips the read timeout, is dropped
+   by the minimum-speed check, its partial file removed, and retried.
 """
 import os
 import socket
@@ -303,3 +305,205 @@ def test_end_to_end_no_timeout_blocks(reset_timeout_patch):
         server.stop()
         server.join(timeout=5)
         # Don't wait for the leaked request thread — server.stop() unblocks it.
+
+
+# ---------------------------------------------------------------------------
+# Trickling connections: every byte restarts the read timeout, so only the
+# minimum-speed check can end them. Driven through earthaccess's own
+# _download_file, whose retries and temp-file handling are part of the contract.
+# ---------------------------------------------------------------------------
+
+
+class _Server(threading.Thread):
+    """Serve every connection with ``respond(conn)``; count the connections."""
+    def __init__(self, respond):
+        super().__init__(daemon=True)
+        self.respond = respond
+        self.connections = 0
+        self.sock = socket.create_server(('127.0.0.1', 0))
+        self.url = f'http://127.0.0.1:{self.sock.getsockname()[1]}/granule.h5'
+
+    def run(self):
+        while True:
+            try:
+                conn, _ = self.sock.accept()
+            except OSError:
+                return
+            self.connections += 1
+            threading.Thread(target=self._serve, args=(conn,), daemon=True).start()
+
+    def _serve(self, conn):
+        with conn:
+            try:
+                conn.recv(65536)
+                self.respond(conn)
+            except OSError:
+                pass  # client hung up
+
+
+@pytest.fixture
+def serve():
+    servers = []
+
+    def start(respond):
+        server = _Server(respond)
+        server.start()
+        servers.append(server)
+        return server
+
+    yield start
+    for server in servers:
+        server.sock.close()
+
+
+def _trickle(conn):
+    """Headers, some data, then one byte every 50 ms: never silent.
+
+    Stops after 60 s so that a regression fails a test instead of hanging it.
+    """
+    conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 10000000\r\n\r\n" + b"x" * 100_000)
+    for _ in range(1200):
+        time.sleep(0.05)
+        conn.sendall(b"x")
+
+
+@pytest.fixture
+def download(reset_timeout_patch, monkeypatch, tmp_path):
+    """Run _download_with_retry on a URL through the real earthaccess store."""
+    import earthaccess
+    from earthaccess.auth import Auth
+    from earthaccess.store import Store
+    from gedih3.daac import _download_with_retry
+
+    auth = Auth()
+    auth.authenticated = True
+    auth.token = {'access_token': 'test'}
+    store = Store.__new__(Store)  # skip the network probes in __init__
+    store.auth = auth
+    store.thread_locals = threading.local()
+    monkeypatch.setattr(store, 'get_requests_session', lambda *a, **k: auth.get_session(), raising=False)
+    monkeypatch.setattr(earthaccess, '__auth__', auth)
+    monkeypatch.setattr(
+        earthaccess, 'download',
+        lambda granule, odir, **kw: [store._download_file(granule.data_links()[0], tmp_path)],
+    )
+    monkeypatch.setenv('GH3_DOWNLOAD_READ_TIMEOUT', '1')
+
+    def run(url, **kwargs):
+        granule = type('Granule', (), {'data_links': lambda self: [url]})()
+        return _download_with_retry(granule, str(tmp_path), **kwargs)
+
+    return run
+
+
+def test_trickling_download_is_dropped_and_cleaned_up(download, serve, tmp_path):
+    from gedih3.exceptions import GediDownloadError
+
+    server = serve(_trickle)
+    outcome = {}
+
+    def run():
+        try:
+            download(server.url, max_attempts=1)
+        except Exception as e:
+            outcome['error'] = e
+
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    t.join(timeout=40)
+
+    assert not t.is_alive(), "trickling download never ended"
+    assert isinstance(outcome['error'], GediDownloadError)
+    assert 'below the minimum' in str(outcome['error'])
+    assert server.connections > 1, "the dropped download was not retried"
+    assert list(tmp_path.iterdir()) == [], "partial file left behind"
+
+
+def test_download_recovers_after_a_trickle(download, serve):
+    body = os.urandom(3_000_000)
+
+    def respond(conn):
+        if server.connections == 1:
+            _trickle(conn)
+        conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n" % len(body) + body)
+
+    server = serve(respond)
+    start = time.monotonic()
+    path = download(server.url)
+    assert time.monotonic() - start < 30, "waited for the trickle to end by itself"
+    with open(path, 'rb') as f:
+        assert f.read() == body
+    assert server.connections == 2
+
+
+def test_slow_download_above_the_minimum_completes(download, serve):
+    """Slower than one window in total, but never below the limit."""
+    body = os.urandom(300_000)
+
+    def respond(conn):
+        conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n" % len(body))
+        for i in range(0, len(body), 10_000):
+            conn.sendall(body[i:i + 10_000])
+            time.sleep(0.1)
+
+    server = serve(respond)
+    path = download(server.url)
+    with open(path, 'rb') as f:
+        assert f.read() == body
+    assert server.connections == 1
+
+
+@pytest.mark.parametrize('encoding', ['chunked', 'gzip'])
+def test_min_speed_stream_decodes_like_urllib3(reset_timeout_patch, serve, encoding):
+    import gzip
+    from earthaccess.auth import SessionWithHeaderRedirection
+    from gedih3.daac import _install_request_timeouts
+
+    body = os.urandom(50_000) * 5
+
+    def respond(conn):
+        if encoding == 'chunked':
+            conn.sendall(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n")
+            for i in range(0, len(body), 7_000):
+                part = body[i:i + 7_000]
+                conn.sendall(b"%x\r\n" % len(part) + part + b"\r\n")
+            conn.sendall(b"0\r\n\r\n")
+        else:
+            packed = gzip.compress(body)
+            conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\n"
+                         b"Content-Length: %d\r\n\r\n" % len(packed) + packed)
+
+    _install_request_timeouts(connect_timeout=5.0, read_timeout=5.0)
+    with SessionWithHeaderRedirection('urs.earthdata.nasa.gov').get(serve(respond).url, stream=True) as r:
+        chunks = list(r.iter_content(chunk_size=100_000))
+    assert b''.join(chunks) == body
+    assert max(len(c) for c in chunks) <= 100_000
+
+
+def test_min_speed_stream_rejects_a_truncated_body(reset_timeout_patch, serve):
+    """A connection closed early must not pass for a complete download."""
+    from earthaccess.auth import SessionWithHeaderRedirection
+    from gedih3.daac import _install_request_timeouts
+
+    server = serve(lambda conn: conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n" + b"x" * 10))
+    _install_request_timeouts(connect_timeout=5.0, read_timeout=5.0)
+    with SessionWithHeaderRedirection('urs.earthdata.nasa.gov').get(server.url, stream=True) as r:
+        with pytest.raises(requests.exceptions.ChunkedEncodingError):
+            list(r.iter_content(chunk_size=100_000))
+
+
+def test_min_speed_zero_turns_the_check_off(reset_timeout_patch, serve, monkeypatch):
+    from earthaccess.auth import SessionWithHeaderRedirection
+    from gedih3.daac import _install_request_timeouts
+
+    monkeypatch.setenv('GH3_DOWNLOAD_MIN_SPEED', '0')
+    _install_request_timeouts(connect_timeout=5.0, read_timeout=0.5)
+
+    def respond(conn):
+        conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 30\r\n\r\n")
+        for _ in range(30):
+            conn.sendall(b"x")
+            time.sleep(0.05)
+
+    with SessionWithHeaderRedirection('urs.earthdata.nasa.gov').get(serve(respond).url, stream=True) as r:
+        assert r.content == b"x" * 30

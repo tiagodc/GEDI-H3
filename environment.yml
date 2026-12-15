@@ -61,6 +61,7 @@ dependencies:
   - s3fs
   - aiohttp
   - requests
+  - urllib3[version='>=2.2.1']
 
   # Utilities
   - python-dateutil[version='>=2.9']
