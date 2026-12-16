@@ -30,6 +30,7 @@ Invariants, architecture and design priorities live in `AGENTS.md`; this memory 
 - [[decisions/0001-granule-release-replacement]] — owner calls for #47: release ranking, opt-in replacement, identity in S3 mode
 - [[gotchas/claude-review-check-noop]] — claude-review CI check passed without reviewing until #43; how to test workflow changes
 - [[gotchas/ducklake-rebuild-serial-cli]] — `gh3_build_ducklake` on main runs one `ducklake_add_data_files` per file (~1 file/s on a large DB); the unmerged glob-batch version is ~7-10x faster
+- [[gotchas/read-timeout-misses-trickle]] — a download that trickles never trips the HTTP read timeout; telling it from silence in logs; retries multiply to 9 connections
 - [[gotchas/release-narrows-2d-variable]] — L4A 02_005_00 stores xvar with 3 columns, not 4; a plain update's fragments lack `xvar*_003` and every merge into an existing file raises
 - [[gotchas/replace-granules-silent-paths]] — replace-granules gaps found on real data: pre-0.20.10 logs, products added later, --exclude not persisted
 - [[gotchas/variable-add-scope]] — a var add with no -r/-t skips Stage 1; it used to read a product's whole stored var list (fixed by #77)

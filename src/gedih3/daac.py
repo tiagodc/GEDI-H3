@@ -41,6 +41,10 @@ logger = get_logger(__name__)
 # the DAAC CDN drops connections without a FIN reaching the client.
 DOWNLOAD_CONNECT_TIMEOUT_DEFAULT = 60.0
 DOWNLOAD_READ_TIMEOUT_DEFAULT = 300.0
+# Slowest average speed (bytes/second) a download may keep over one read-timeout
+# window. The read timeout restarts whenever a byte arrives, so a connection
+# that trickles would otherwise never end. 0 turns the check off.
+DOWNLOAD_MIN_SPEED_DEFAULT = 10_000.0
 
 
 def _make_group_accessible(paths: Iterable[str]) -> None:
@@ -66,6 +70,45 @@ def _make_group_accessible(paths: Iterable[str]) -> None:
             pass
 
 
+def _stream_with_min_speed(raw, window: float, min_speed: float,
+                           amt: Optional[int] = 2 ** 16, decode_content: Optional[bool] = None):
+    """Stand-in for ``urllib3.HTTPResponse.stream`` that gives up on a trickle.
+
+    Yields chunks of at most ``amt`` bytes. Reads with ``read1``, which returns
+    after one socket read: ``read(amt)`` blocks until ``amt`` bytes are in, so a
+    check between its chunks would hardly ever run on a trickling connection.
+    Only time spent waiting on the network counts, not the consumer's disk writes.
+
+    Raises
+    ------
+    TimeoutError
+        If less than ``min_speed * window`` bytes arrive in ``window`` seconds.
+    """
+    amt = amt or 2 ** 16  # None (requests' chunk_size=None) leaves the size to us
+    chunk = bytearray()
+    waited, received = 0.0, 0
+    while True:
+        start = time.monotonic()
+        data = raw.read1(min(amt - len(chunk), 2 ** 16), decode_content=decode_content)
+        waited += time.monotonic() - start
+        if not data:
+            break
+        chunk += data
+        received += len(data)
+        if len(chunk) >= amt:
+            yield bytes(chunk)
+            chunk.clear()
+        if waited >= window:
+            if received < min_speed * waited:
+                raise TimeoutError(
+                    f"Download timed out: {received} bytes in {waited:.0f}s is below "
+                    f"the minimum of {min_speed:.0f} bytes/s (GH3_DOWNLOAD_MIN_SPEED)"
+                )
+            waited, received = 0.0, 0
+    if chunk:
+        yield bytes(chunk)
+
+
 def _install_request_timeouts(
     connect_timeout: Optional[float] = None,
     read_timeout: Optional[float] = None,
@@ -77,6 +120,9 @@ def _install_request_timeouts(
     seconds. Idempotent — re-calling returns the active values without
     re-wrapping. Explicit ``timeout=`` kwargs from earthaccess internals
     (e.g. the 1-second token probe) are preserved.
+
+    Streamed responses also get a minimum speed over each read-timeout window
+    (``GH3_DOWNLOAD_MIN_SPEED``, see :func:`_stream_with_min_speed`).
 
     Resolution order: arg > env var > module default.
 
@@ -97,6 +143,10 @@ def _install_request_timeouts(
             os.environ.get('GH3_DOWNLOAD_READ_TIMEOUT',
                            DOWNLOAD_READ_TIMEOUT_DEFAULT)
         )
+    # Parsed here, not per request, so that an invalid value fails at setup.
+    SessionWithHeaderRedirection._gh3_min_speed = float(
+        os.environ.get('GH3_DOWNLOAD_MIN_SPEED', DOWNLOAD_MIN_SPEED_DEFAULT)
+    )
 
     # Idempotent: bail out if already installed with the same values.
     # Re-install if values changed (lets callers override after the fact).
@@ -116,7 +166,14 @@ def _install_request_timeouts(
         # probes, and callers may legitimately pass their own values.
         if kwargs.get('timeout') is None:
             kwargs['timeout'] = (connect_timeout, read_timeout)
-        return original_request(self, method, url, **kwargs)
+        response = original_request(self, method, url, **kwargs)
+        min_speed = self._gh3_min_speed
+        raw = getattr(response, 'raw', None)
+        if kwargs.get('stream') and raw is not None and min_speed > 0:
+            # requests' iter_content reads through raw.stream, so its error
+            # translation (ProtocolError, ReadTimeoutError, ...) still applies.
+            raw.stream = partial(_stream_with_min_speed, raw, read_timeout, min_speed)
+        return response
 
     SessionWithHeaderRedirection.request = request_with_timeout
     SessionWithHeaderRedirection._gh3_timeouts_installed = (connect_timeout, read_timeout)
