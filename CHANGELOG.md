@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 - **A download that slows to a trickle no longer hangs.** The 300 s read timeout restarts whenever a byte arrives, so a connection that kept sending a few bytes held its worker indefinitely. A download that averages less than 10 kB/s over a read-timeout period is now dropped, its partial file removed, and retried like any other timeout. `GH3_DOWNLOAD_MIN_SPEED` (bytes per second) changes the limit and `0` turns it off. This needs urllib3 2.2.1 or later, and so requests 2.30 or later.
+- **A download interrupted midway is no longer taken for a complete file.** earthaccess 0.16 wrote straight to the final file name, so after a timeout or a dropped connection its own retry found the truncated file, skipped the download and reported success. gedih3 now requires earthaccess 0.17 or later, which downloads to a temporary file first.
 
 ## [0.21.6] - 2026-12-02
 

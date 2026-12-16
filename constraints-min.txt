@@ -33,7 +33,7 @@ geocube==0.7.1
 affine==2.3.0
 python-dateutil==2.9.0
 python-dotenv==1.0.0
-earthaccess==0.16.0
+earthaccess==0.17.0
 pqdm==0.2.0
 tqdm==4.60.0
 pyyaml==6.0.1

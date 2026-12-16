@@ -54,7 +54,7 @@ dependencies:
   - pyyaml
 
   # NASA Earthdata access
-  - earthaccess[version='>=0.16']
+  - earthaccess[version='>=0.17']
 
   # Remote I/O — fsspec protocol backends for s3:// and http(s)://
   - fsspec
