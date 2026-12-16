@@ -11,6 +11,8 @@ updated: 2026-12-15T15:40:32-05:00
   granule that stalls on every one takes 45 min or more to fail. Lower `GH3_DOWNLOAD_READ_TIMEOUT` to shorten that.
 - Fix: `_stream_with_min_speed` in `src/gedih3/daac.py`. It needs `read1`: `read(amt)` blocks until the whole chunk is in, so
   a check between chunks hardly ever runs.
+- earthaccess 0.16 writes to the final path, so its retry after any mid-transfer error returns the truncated file as a success.
+  Hence the 0.17 floor; only the minimum-versions CI job caught it.
 
 ## Verify
 - `pytest tests/test_daac_timeouts.py -k trickl`
