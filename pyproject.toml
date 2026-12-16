@@ -51,7 +51,7 @@ dependencies = [
     "h3 >= 4.3.0",
     "h3pandas >= 0.3.0",
     "antimeridian >= 0.3.0",
-    "fsspec >= 2025.2.0",  # earthaccess >=0.16 requires fsspec/s3fs >=2025.2
+    "fsspec >= 2025.2.0",  # earthaccess >=0.17 requires fsspec/s3fs >=2025.2
     "s3fs >= 2025.2.0",  # fsspec 's3://' backend; floor from earthaccess — S3 ETL mode and remote databases
     "aiohttp >= 3.9.0",  # fsspec 'http(s)://' protocol backend — remote databases
     "requests >= 2.30.0",  # first release supporting urllib3 2.x

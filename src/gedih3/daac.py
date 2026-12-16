@@ -71,7 +71,7 @@ def _make_group_accessible(paths: Iterable[str]) -> None:
 
 
 def _stream_with_min_speed(raw, window: float, min_speed: float,
-                           amt: int = 2 ** 16, decode_content: Optional[bool] = None):
+                           amt: Optional[int] = 2 ** 16, decode_content: Optional[bool] = None):
     """Stand-in for ``urllib3.HTTPResponse.stream`` that gives up on a trickle.
 
     Yields chunks of at most ``amt`` bytes. Reads with ``read1``, which returns
@@ -84,6 +84,7 @@ def _stream_with_min_speed(raw, window: float, min_speed: float,
     TimeoutError
         If less than ``min_speed * window`` bytes arrive in ``window`` seconds.
     """
+    amt = amt or 2 ** 16  # None (requests' chunk_size=None) leaves the size to us
     chunk = bytearray()
     waited, received = 0.0, 0
     while True:
@@ -142,6 +143,10 @@ def _install_request_timeouts(
             os.environ.get('GH3_DOWNLOAD_READ_TIMEOUT',
                            DOWNLOAD_READ_TIMEOUT_DEFAULT)
         )
+    # Parsed here, not per request, so that an invalid value fails at setup.
+    SessionWithHeaderRedirection._gh3_min_speed = float(
+        os.environ.get('GH3_DOWNLOAD_MIN_SPEED', DOWNLOAD_MIN_SPEED_DEFAULT)
+    )
 
     # Idempotent: bail out if already installed with the same values.
     # Re-install if values changed (lets callers override after the fact).
@@ -162,7 +167,7 @@ def _install_request_timeouts(
         if kwargs.get('timeout') is None:
             kwargs['timeout'] = (connect_timeout, read_timeout)
         response = original_request(self, method, url, **kwargs)
-        min_speed = float(os.environ.get('GH3_DOWNLOAD_MIN_SPEED', DOWNLOAD_MIN_SPEED_DEFAULT))
+        min_speed = self._gh3_min_speed
         raw = getattr(response, 'raw', None)
         if kwargs.get('stream') and raw is not None and min_speed > 0:
             # requests' iter_content reads through raw.stream, so its error

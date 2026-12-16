@@ -47,7 +47,7 @@ def reset_timeout_patch():
         # ``type.__dict__`` is a mappingproxy (read-only), so we must use
         # ``delattr`` and gate it on ``in S.__dict__`` to skip inherited
         # attributes.
-        for attr in ('request', '_gh3_original_request', '_gh3_timeouts_installed'):
+        for attr in ('request', '_gh3_original_request', '_gh3_timeouts_installed', '_gh3_min_speed'):
             if attr in S.__dict__:
                 delattr(S, attr)
 
@@ -478,6 +478,45 @@ def test_min_speed_stream_decodes_like_urllib3(reset_timeout_patch, serve, encod
         chunks = list(r.iter_content(chunk_size=100_000))
     assert b''.join(chunks) == body
     assert max(len(c) for c in chunks) <= 100_000
+
+
+def test_min_speed_stream_drops_a_trickling_gzip_body(reset_timeout_patch, serve):
+    import gzip
+    from earthaccess.auth import SessionWithHeaderRedirection
+    from gedih3.daac import _install_request_timeouts
+
+    packed = gzip.compress(b"".join(b"%d," % i for i in range(60_000)))
+
+    def respond(conn):
+        conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: %d\r\n\r\n" % len(packed))
+        for i in range(600):
+            conn.sendall(packed[i:i + 1])
+            time.sleep(0.05)
+
+    _install_request_timeouts(connect_timeout=5.0, read_timeout=1.0)
+    with SessionWithHeaderRedirection('urs.earthdata.nasa.gov').get(serve(respond).url, stream=True) as r:
+        with pytest.raises(TimeoutError, match='below the minimum'):
+            list(r.iter_content(chunk_size=100_000))
+
+
+def test_min_speed_stream_accepts_no_chunk_size(reset_timeout_patch, serve):
+    from earthaccess.auth import SessionWithHeaderRedirection
+    from gedih3.daac import _install_request_timeouts
+
+    body = os.urandom(200_000)
+    server = serve(lambda conn: conn.sendall(
+        b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n" % len(body) + body))
+    _install_request_timeouts(connect_timeout=5.0, read_timeout=5.0)
+    with SessionWithHeaderRedirection('urs.earthdata.nasa.gov').get(server.url, stream=True) as r:
+        assert b''.join(r.iter_content(chunk_size=None)) == body
+
+
+def test_invalid_min_speed_fails_at_install(reset_timeout_patch, monkeypatch):
+    from gedih3.daac import _install_request_timeouts
+
+    monkeypatch.setenv('GH3_DOWNLOAD_MIN_SPEED', 'fast')
+    with pytest.raises(ValueError):
+        _install_request_timeouts(connect_timeout=5.0, read_timeout=5.0)
 
 
 def test_min_speed_stream_rejects_a_truncated_body(reset_timeout_patch, serve):
