@@ -26,8 +26,8 @@
   </noscript>
   
   <!-- Loaded before other Sphinx assets -->
-  <link href="../../../_static/styles/theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
-<link href="../../../_static/styles/pydata-sphinx-theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
+  <link href="../../../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../../../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
 
     <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=8f2a1f02" />
     <link rel="stylesheet" type="text/css" href="../../../_static/graphviz.css?v=4ae1632d" />
@@ -35,10 +35,10 @@
     <link rel="stylesheet" type="text/css" href="../../../_static/custom.css?v=8bafde03" />
   
   <!-- So that users can add custom icons -->
-  <script defer src="../../../_static/scripts/fontawesome.js?digest=75c7c72ae941e8b558d8"></script>
+  <script defer src="../../../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
   <!-- Pre-loaded scripts that we'll load fully later -->
-  <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
-<link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
+  <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
     <script src="../../../_static/documentation_options.js?v=c987f516"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
@@ -507,6 +507,9 @@
 <tr class="row-odd"><td><p><a class="reference internal" href="#gedih3.daac.DOWNLOAD_READ_TIMEOUT_DEFAULT" title="gedih3.daac.DOWNLOAD_READ_TIMEOUT_DEFAULT"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DOWNLOAD_READ_TIMEOUT_DEFAULT</span></code></a></p></td>
 <td><p></p></td>
 </tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#gedih3.daac.DOWNLOAD_MIN_SPEED_DEFAULT" title="gedih3.daac.DOWNLOAD_MIN_SPEED_DEFAULT"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DOWNLOAD_MIN_SPEED_DEFAULT</span></code></a></p></td>
+<td><p></p></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -560,6 +563,11 @@
 <dl class="py data">
 <dt class="sig sig-object py" id="gedih3.daac.DOWNLOAD_READ_TIMEOUT_DEFAULT">
 <span class="sig-prename descclassname"><span class="pre">gedih3.daac.</span></span><span class="sig-name descname"><span class="pre">DOWNLOAD_READ_TIMEOUT_DEFAULT</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">300.0</span></span><a class="headerlink" href="#gedih3.daac.DOWNLOAD_READ_TIMEOUT_DEFAULT" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="gedih3.daac.DOWNLOAD_MIN_SPEED_DEFAULT">
+<span class="sig-prename descclassname"><span class="pre">gedih3.daac.</span></span><span class="sig-name descname"><span class="pre">DOWNLOAD_MIN_SPEED_DEFAULT</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">10000.0</span></span><a class="headerlink" href="#gedih3.daac.DOWNLOAD_MIN_SPEED_DEFAULT" title="Link to this definition">#</a></dt>
 <dd></dd></dl>
 
 <dl class="py function">
@@ -950,6 +958,7 @@ one of <code class="docutils literal notranslate"><span class="pre">'PENDING'</s
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#gedih3.daac.logger"><code class="docutils literal notranslate"><span class="pre">logger</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#gedih3.daac.DOWNLOAD_CONNECT_TIMEOUT_DEFAULT"><code class="docutils literal notranslate"><span class="pre">DOWNLOAD_CONNECT_TIMEOUT_DEFAULT</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#gedih3.daac.DOWNLOAD_READ_TIMEOUT_DEFAULT"><code class="docutils literal notranslate"><span class="pre">DOWNLOAD_READ_TIMEOUT_DEFAULT</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#gedih3.daac.DOWNLOAD_MIN_SPEED_DEFAULT"><code class="docutils literal notranslate"><span class="pre">DOWNLOAD_MIN_SPEED_DEFAULT</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#gedih3.daac.gedi_list_versions"><code class="docutils literal notranslate"><span class="pre">gedi_list_versions()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#gedih3.daac.gedi_latest_version"><code class="docutils literal notranslate"><span class="pre">gedi_latest_version()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#gedih3.daac.GEDIAccessor"><code class="docutils literal notranslate"><span class="pre">GEDIAccessor</span></code></a><ul class="nav section-nav flex-column">
@@ -992,8 +1001,8 @@ one of <code class="docutils literal notranslate"><span class="pre">'PENDING'</s
   </div>
   
   <!-- Scripts loaded after <body> so the DOM is not blocked -->
-  <script defer src="../../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8"></script>
-<script defer src="../../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8"></script>
+  <script defer src="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
 
   <footer class="bd-footer">
 <div class="bd-footer__inner bd-page-width">
@@ -1026,7 +1035,7 @@ one of <code class="docutils literal notranslate"><span class="pre">'PENDING'</s
         <div class="footer-item">
 <p class="theme-version">
   <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
-  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.24.0.
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
 </p></div>
       
     </div>

@@ -48,6 +48,18 @@ Settings are applied in this order (highest to lowest priority):
 
 ---
 
+## Download Timeouts
+
+A download that stalls is dropped and retried. The defaults suit most links; change them with environment variables:
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `GH3_DOWNLOAD_CONNECT_TIMEOUT` | `60` | Seconds to wait for a connection |
+| `GH3_DOWNLOAD_READ_TIMEOUT` | `300` | Seconds without any data before a download is dropped |
+| `GH3_DOWNLOAD_MIN_SPEED` | `10000` | Slowest average speed, in bytes per second, over one read-timeout period. `0` turns the check off |
+
+---
+
 ## Dask Configuration
 
 gedih3 uses Dask for distributed processing. By default, it creates a local cluster sized to your machine. Most users don't need to change this.

@@ -25,8 +25,8 @@
   </noscript>
   
   <!-- Loaded before other Sphinx assets -->
-  <link href="../../_static/styles/theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
-<link href="../../_static/styles/pydata-sphinx-theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
+  <link href="../../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
 
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=8f2a1f02" />
     <link rel="stylesheet" type="text/css" href="../../_static/graphviz.css?v=4ae1632d" />
@@ -34,10 +34,10 @@
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=8bafde03" />
   
   <!-- So that users can add custom icons -->
-  <script defer src="../../_static/scripts/fontawesome.js?digest=75c7c72ae941e8b558d8"></script>
+  <script defer src="../../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
   <!-- Pre-loaded scripts that we'll load fully later -->
-  <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
-<link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
+  <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
     <script src="../../_static/documentation_options.js?v=c987f516"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
@@ -801,6 +801,10 @@ window.runMermaid = runMermaid;</script>
 <span class="c1"># the DAAC CDN drops connections without a FIN reaching the client.</span>
 <span class="n">DOWNLOAD_CONNECT_TIMEOUT_DEFAULT</span> <span class="o">=</span> <span class="mf">60.0</span>
 <span class="n">DOWNLOAD_READ_TIMEOUT_DEFAULT</span> <span class="o">=</span> <span class="mf">300.0</span>
+<span class="c1"># Slowest average speed (bytes/second) a download may keep over one read-timeout</span>
+<span class="c1"># window. The read timeout restarts whenever a byte arrives, so a connection</span>
+<span class="c1"># that trickles would otherwise never end. 0 turns the check off.</span>
+<span class="n">DOWNLOAD_MIN_SPEED_DEFAULT</span> <span class="o">=</span> <span class="mf">10_000.0</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_make_group_accessible</span><span class="p">(</span><span class="n">paths</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
@@ -826,6 +830,45 @@ window.runMermaid = runMermaid;</script>
             <span class="k">pass</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_stream_with_min_speed</span><span class="p">(</span><span class="n">raw</span><span class="p">,</span> <span class="n">window</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">min_speed</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+                           <span class="n">amt</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">**</span> <span class="mi">16</span><span class="p">,</span> <span class="n">decode_content</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Stand-in for ``urllib3.HTTPResponse.stream`` that gives up on a trickle.</span>
+
+<span class="sd">    Yields chunks of at most ``amt`` bytes. Reads with ``read1``, which returns</span>
+<span class="sd">    after one socket read: ``read(amt)`` blocks until ``amt`` bytes are in, so a</span>
+<span class="sd">    check between its chunks would hardly ever run on a trickling connection.</span>
+<span class="sd">    Only time spent waiting on the network counts, not the consumer's disk writes.</span>
+
+<span class="sd">    Raises</span>
+<span class="sd">    ------</span>
+<span class="sd">    TimeoutError</span>
+<span class="sd">        If less than ``min_speed * window`` bytes arrive in ``window`` seconds.</span>
+<span class="sd">    """</span>
+    <span class="n">amt</span> <span class="o">=</span> <span class="n">amt</span> <span class="ow">or</span> <span class="mi">2</span> <span class="o">**</span> <span class="mi">16</span>  <span class="c1"># None (requests' chunk_size=None) leaves the size to us</span>
+    <span class="n">chunk</span> <span class="o">=</span> <span class="nb">bytearray</span><span class="p">()</span>
+    <span class="n">waited</span><span class="p">,</span> <span class="n">received</span> <span class="o">=</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mi">0</span>
+    <span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
+        <span class="n">start</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">()</span>
+        <span class="n">data</span> <span class="o">=</span> <span class="n">raw</span><span class="o">.</span><span class="n">read1</span><span class="p">(</span><span class="nb">min</span><span class="p">(</span><span class="n">amt</span> <span class="o">-</span> <span class="nb">len</span><span class="p">(</span><span class="n">chunk</span><span class="p">),</span> <span class="mi">2</span> <span class="o">**</span> <span class="mi">16</span><span class="p">),</span> <span class="n">decode_content</span><span class="o">=</span><span class="n">decode_content</span><span class="p">)</span>
+        <span class="n">waited</span> <span class="o">+=</span> <span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">()</span> <span class="o">-</span> <span class="n">start</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">data</span><span class="p">:</span>
+            <span class="k">break</span>
+        <span class="n">chunk</span> <span class="o">+=</span> <span class="n">data</span>
+        <span class="n">received</span> <span class="o">+=</span> <span class="nb">len</span><span class="p">(</span><span class="n">data</span><span class="p">)</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">chunk</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="n">amt</span><span class="p">:</span>
+            <span class="k">yield</span> <span class="nb">bytes</span><span class="p">(</span><span class="n">chunk</span><span class="p">)</span>
+            <span class="n">chunk</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">waited</span> <span class="o">&gt;=</span> <span class="n">window</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">received</span> <span class="o">&lt;</span> <span class="n">min_speed</span> <span class="o">*</span> <span class="n">waited</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="ne">TimeoutError</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"Download timed out: </span><span class="si">{</span><span class="n">received</span><span class="si">}</span><span class="s2"> bytes in </span><span class="si">{</span><span class="n">waited</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2">s is below "</span>
+                    <span class="sa">f</span><span class="s2">"the minimum of </span><span class="si">{</span><span class="n">min_speed</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2"> bytes/s (GH3_DOWNLOAD_MIN_SPEED)"</span>
+                <span class="p">)</span>
+            <span class="n">waited</span><span class="p">,</span> <span class="n">received</span> <span class="o">=</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mi">0</span>
+    <span class="k">if</span> <span class="n">chunk</span><span class="p">:</span>
+        <span class="k">yield</span> <span class="nb">bytes</span><span class="p">(</span><span class="n">chunk</span><span class="p">)</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_install_request_timeouts</span><span class="p">(</span>
     <span class="n">connect_timeout</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">read_timeout</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -837,6 +880,9 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    seconds. Idempotent — re-calling returns the active values without</span>
 <span class="sd">    re-wrapping. Explicit ``timeout=`` kwargs from earthaccess internals</span>
 <span class="sd">    (e.g. the 1-second token probe) are preserved.</span>
+
+<span class="sd">    Streamed responses also get a minimum speed over each read-timeout window</span>
+<span class="sd">    (``GH3_DOWNLOAD_MIN_SPEED``, see :func:`_stream_with_min_speed`).</span>
 
 <span class="sd">    Resolution order: arg &gt; env var &gt; module default.</span>
 
@@ -857,6 +903,10 @@ window.runMermaid = runMermaid;</script>
             <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'GH3_DOWNLOAD_READ_TIMEOUT'</span><span class="p">,</span>
                            <span class="n">DOWNLOAD_READ_TIMEOUT_DEFAULT</span><span class="p">)</span>
         <span class="p">)</span>
+    <span class="c1"># Parsed here, not per request, so that an invalid value fails at setup.</span>
+    <span class="n">SessionWithHeaderRedirection</span><span class="o">.</span><span class="n">_gh3_min_speed</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span>
+        <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'GH3_DOWNLOAD_MIN_SPEED'</span><span class="p">,</span> <span class="n">DOWNLOAD_MIN_SPEED_DEFAULT</span><span class="p">)</span>
+    <span class="p">)</span>
 
     <span class="c1"># Idempotent: bail out if already installed with the same values.</span>
     <span class="c1"># Re-install if values changed (lets callers override after the fact).</span>
@@ -876,7 +926,14 @@ window.runMermaid = runMermaid;</script>
         <span class="c1"># probes, and callers may legitimately pass their own values.</span>
         <span class="k">if</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'timeout'</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">kwargs</span><span class="p">[</span><span class="s1">'timeout'</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">connect_timeout</span><span class="p">,</span> <span class="n">read_timeout</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">original_request</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">method</span><span class="p">,</span> <span class="n">url</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+        <span class="n">response</span> <span class="o">=</span> <span class="n">original_request</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">method</span><span class="p">,</span> <span class="n">url</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+        <span class="n">min_speed</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_gh3_min_speed</span>
+        <span class="n">raw</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">response</span><span class="p">,</span> <span class="s1">'raw'</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'stream'</span><span class="p">)</span> <span class="ow">and</span> <span class="n">raw</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">min_speed</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="c1"># requests' iter_content reads through raw.stream, so its error</span>
+            <span class="c1"># translation (ProtocolError, ReadTimeoutError, ...) still applies.</span>
+            <span class="n">raw</span><span class="o">.</span><span class="n">stream</span> <span class="o">=</span> <span class="n">partial</span><span class="p">(</span><span class="n">_stream_with_min_speed</span><span class="p">,</span> <span class="n">raw</span><span class="p">,</span> <span class="n">read_timeout</span><span class="p">,</span> <span class="n">min_speed</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">response</span>
 
     <span class="n">SessionWithHeaderRedirection</span><span class="o">.</span><span class="n">request</span> <span class="o">=</span> <span class="n">request_with_timeout</span>
     <span class="n">SessionWithHeaderRedirection</span><span class="o">.</span><span class="n">_gh3_timeouts_installed</span> <span class="o">=</span> <span class="p">(</span><span class="n">connect_timeout</span><span class="p">,</span> <span class="n">read_timeout</span><span class="p">)</span>
@@ -1997,8 +2054,8 @@ window.runMermaid = runMermaid;</script>
   </div>
   
   <!-- Scripts loaded after <body> so the DOM is not blocked -->
-  <script defer src="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8"></script>
-<script defer src="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8"></script>
+  <script defer src="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
 
   <footer class="bd-footer">
 <div class="bd-footer__inner bd-page-width">
@@ -2031,7 +2088,7 @@ window.runMermaid = runMermaid;</script>
         <div class="footer-item">
 <p class="theme-version">
   <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
-  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.24.0.
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
 </p></div>
       
     </div>

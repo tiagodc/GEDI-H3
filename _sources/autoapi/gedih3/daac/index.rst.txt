@@ -12,6 +12,7 @@ Attributes
    gedih3.daac.logger
    gedih3.daac.DOWNLOAD_CONNECT_TIMEOUT_DEFAULT
    gedih3.daac.DOWNLOAD_READ_TIMEOUT_DEFAULT
+   gedih3.daac.DOWNLOAD_MIN_SPEED_DEFAULT
 
 
 Classes
@@ -45,6 +46,10 @@ Module Contents
 
 .. py:data:: DOWNLOAD_READ_TIMEOUT_DEFAULT
    :value: 300.0
+
+
+.. py:data:: DOWNLOAD_MIN_SPEED_DEFAULT
+   :value: 10000.0
 
 
 .. py:function:: gedi_list_versions(product: str) -> List[dict]
