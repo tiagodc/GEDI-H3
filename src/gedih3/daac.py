@@ -79,6 +79,12 @@ def _stream_with_min_speed(raw, window: float, min_speed: float,
     check between its chunks would hardly ever run on a trickling connection.
     Only time spent waiting on the network counts, not the consumer's disk writes.
 
+    A compressed body (``Content-Encoding``) is the exception: ``read1`` keeps
+    reading until the decoder yields output, so a stream that sends only bytes
+    that decode to nothing, such as empty deflate blocks, is never checked.
+    Ordinary compressed data decodes within a few hundred bytes and is checked.
+    GEDI granules are served uncompressed.
+
     Raises
     ------
     TimeoutError
