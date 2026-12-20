@@ -839,6 +839,12 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    check between its chunks would hardly ever run on a trickling connection.</span>
 <span class="sd">    Only time spent waiting on the network counts, not the consumer's disk writes.</span>
 
+<span class="sd">    A compressed body (``Content-Encoding``) is the exception: ``read1`` keeps</span>
+<span class="sd">    reading until the decoder yields output, so a stream that sends only bytes</span>
+<span class="sd">    that decode to nothing, such as empty deflate blocks, is never checked.</span>
+<span class="sd">    Ordinary compressed data decodes within a few hundred bytes and is checked.</span>
+<span class="sd">    GEDI granules are served uncompressed.</span>
+
 <span class="sd">    Raises</span>
 <span class="sd">    ------</span>
 <span class="sd">    TimeoutError</span>
