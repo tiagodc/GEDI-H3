@@ -4,3 +4,4 @@
 2026-12-02T14:12:42-05:00 · claude-4769c7 · Merged #79 (earthaccess 1.0) as 72f4957a; bumped to 0.21.6 locally (22a84dbb), not pushed yet.
 2026-12-02T16:44:00-05:00 · claude-4769c7 · Released v0.21.6 (tag on e30c44ca; PyPI live). Fixed /release CI gate (dab51b93): head_sha filter lagged and listed only Lint. conda-forge cycle delegated to a background agent.
 2026-12-02T21:47:24-05:00 · claude-4769c7 · 0.21.6 live on conda-forge (feedstock PR #12 merged; hash and entry points verified). Release cycle done.
+2026-12-21T15:26:44-05:00 · claude-code/opus-5.5 · Released v0.21.7 (#80 download minimum speed with earthaccess >=0.17, urllib3 >=2.2.1, requests >=2.30 floors; #81 docstring). Tag on 79ae6ce0; PyPI and conda-forge live (feedstock PR #13, sha256 and run deps verified). Validated live against LP DAAC. Handled both gedi-soc-validator inbox notes; that project now requires gedih3 >=0.21.7.
